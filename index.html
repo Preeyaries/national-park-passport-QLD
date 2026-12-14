@@ -85,6 +85,7 @@ p{margin:0}
 @keyframes thump{0%{transform:scale(1.7) rotate(-14deg);opacity:0}60%{transform:scale(.94);opacity:1}100%{transform:scale(1)}}
 .thump{animation:thump .45s cubic-bezier(.2,.8,.3,1) both;transform-origin:center;transform-box:fill-box}
 @media (prefers-reduced-motion: reduce){.thump{animation:none}.spread{transform:none}}
+@media (max-width:560px){.rec{grid-template-columns:minmax(0,1fr)}.rec svg{max-width:96px}.leaf{padding:12px 10px 14px}.hand{font-size:17px}.lines{font-size:16px}}
 
 section{padding-block:64px}
 .head{display:flex;flex-direction:column;gap:10px;max-width:62ch;margin-bottom:32px}

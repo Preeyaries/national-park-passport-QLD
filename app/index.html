@@ -32,20 +32,21 @@
     <div class="acct" id="acct"></div>
   </header>
 
-  <div class="tabs" role="tablist">
-    <button class="tab" role="tab" data-tab="passport" aria-selected="true">Passport</button>
-    <button class="tab" role="tab" data-tab="parks" aria-selected="false">Parks</button>
-    <button class="tab" role="tab" data-tab="map" aria-selected="false">Map</button>
-    <button class="tab" role="tab" data-tab="year" aria-selected="false">My year</button>
-    <button class="tab" role="tab" data-tab="community" aria-selected="false">Community</button>
-  </div>
+  <nav class="tabs" aria-label="Sections">
+    <button class="tab" data-tab="passport" aria-current="page">Passport</button>
+    <button class="tab" data-tab="parks">Parks</button>
+    <button class="tab" data-tab="map">Map</button>
+    <button class="tab" data-tab="year">My year</button>
+    <button class="tab" data-tab="community">Community</button>
+  </nav>
 
+  <main>
   <div class="notice" id="sampleNotice" hidden>
-    <span>Three sample visits are loaded so you can see how a stamped passport looks.</span>
-    <button class="btn ghost small" id="clearSamples">Clear sample stamps</button>
-  </div>
-
-  <main id="view"></main>
+      <span>Three sample visits are loaded so you can see how a stamped passport looks.</span>
+      <button class="btn ghost small" id="clearSamples">Clear sample stamps</button>
+    </div>
+    <div id="view"></div>
+  </main>
 
   <footer id="foot"></footer>
 </div>

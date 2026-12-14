@@ -122,7 +122,7 @@ const Cloud = (() => {
     showDialog(dlgHead('Account', 'Set a new password') +
       '<form id="newPw" class="sec" novalidate><div class="form">' +
       '<label class="field" style="grid-column:1/-1"><span>New password</span><input type="password" id="newPwIn" autocomplete="new-password" minlength="8"></label>' +
-      '</div><p class="err" id="newPwErr" hidden></p><div class="actions" style="margin-top:12px"><button class="btn" type="submit">Save new password</button></div></form>');
+      '</div><p class="err" role="alert" id="newPwErr" hidden></p><div class="actions" style="margin-top:12px"><button class="btn" type="submit">Save new password</button></div></form>');
     const err = $('#newPwErr'), fail = m => { err.textContent = m; err.hidden = false; };
     $('#newPw').onsubmit = async ev => {
       ev.preventDefault();
@@ -137,7 +137,7 @@ const Cloud = (() => {
     showDialog(dlgHead('Almost done', 'Choose a username') +
       '<form id="uname" class="sec" novalidate><div class="form">' +
       '<label class="field" style="grid-column:1/-1"><span>Username</span><input type="text" id="unameIn" maxlength="20" placeholder="for example ploy_hikes" autocomplete="username"></label>' +
-      '</div><p class="err" id="unameErr" hidden></p><div class="actions" style="margin-top:12px"><button class="btn" type="submit">Save username</button></div></form>' +
+      '</div><p class="err" role="alert" id="unameErr" hidden></p><div class="actions" style="margin-top:12px"><button class="btn" type="submit">Save username</button></div></form>' +
       '<p class="muted">Friends tag you with @username, and it shows on your public posts. Use 3 to 20 lowercase letters, numbers or underscores.</p>');
     const err = $('#unameErr'), fail = m => { err.textContent = m; err.hidden = false; };
     $('#uname').onsubmit = async ev => {

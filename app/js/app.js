@@ -112,14 +112,14 @@ async function demoSignUp(email, pw, name){
 function openAuth(mode, email){
   const up = mode === 'up';
   $('#dlgBody').innerHTML = '<div class="dlg-head"><div><span class="eyebrow">Account</span><h2 id="dlgTitle">' + (up ? 'Create an account' : 'Sign in') + '</h2></div><button class="x" id="dlgClose" aria-label="Close">✕</button></div>' +
-    '<div class="authtabs" role="tablist"><button type="button" role="tab" class="tab" aria-selected="' + !up + '" data-authmode="in">Sign in</button>' +
-    '<button type="button" role="tab" class="tab" aria-selected="' + up + '" data-authmode="up">Create account</button></div>' +
+    '<div class="authtabs"><button type="button" class="tab" aria-pressed="' + !up + '" data-authmode="in">Sign in</button>' +
+    '<button type="button" class="tab" aria-pressed="' + up + '" data-authmode="up">Create account</button></div>' +
     '<form id="auth" class="sec" novalidate><div class="form">' +
     '<label class="field" style="grid-column:1/-1"><span>Email</span><input type="email" id="authEmail" autocomplete="email" placeholder="you@example.com" value="' + esc(email || '') + '"></label>' +
     (up ? '<label class="field" style="grid-column:1/-1"><span>Username</span><input type="text" id="authUser" maxlength="20" autocomplete="username" placeholder="for example ploy_hikes"></label>' : '') +
     '<label class="field" style="grid-column:1/-1"><span>Password' + (up ? ' (at least 8 characters)' : '') + '</span><input type="password" id="authPw" autocomplete="' + (up ? 'new-password' : 'current-password') + '"></label>' +
     '<label class="check"><input type="checkbox" id="authShow"><span>Show password</span></label>' +
-    '</div><p class="err" id="authErr" hidden></p><p class="ok" id="authOk" hidden></p>' +
+    '</div><p class="err" role="alert" id="authErr" hidden></p><p class="ok" id="authOk" hidden></p>' +
     '<div class="actions" style="margin-top:12px"><button class="btn" type="submit" id="authGo">' + (up ? 'Create account' : 'Sign in') + '</button>' +
     (up ? '' : '<button type="button" class="btn ghost" id="forgotPw">Forgot password?</button>') + '</div></form>' +
     (CLOUD
@@ -277,14 +277,15 @@ function renderStats(){
 
 // ---- Park photos from Wikipedia (lead image of each park article) ----
 const WIKI_API = 'https://en.wikipedia.org/w/api.php?format=json&origin=*&action=query&redirects=1';
-const PHOTO_KEY = KEY + '-photos-v1';
+const PHOTO_KEY = KEY + '-photos-v2';
 let wikiPhotos = {};
 try { wikiPhotos = JSON.parse(localStorage.getItem(PHOTO_KEY) || '{}'); } catch(e){}
 function wikiTitle(p){ return WIKI[p.id] || p.name.replace(/ \(.*\)$/, '') + ' National Park'; }
 async function wikiQuery(params){ const r = await fetch(WIKI_API + '&' + params); if (!r.ok) throw new Error('Wikipedia ' + r.status); return r.json(); }
 const chunk = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 const isPhoto = name => name && !/\.svg$|map|locator|logo|icon/i.test(name);
-const plain = html => String(html || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+const plain = html => String(html || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
+  .replace(/^No machine-readable author provided\.\s*/i, '').replace(/\s+assumed\b.*$/i, '');
 const IMG = 'prop=pageimages&piprop=thumbnail%7Cname&pithumbsize=800&pilimit=50';
 function takeImage(p, page){
   if (!page || !page.thumbnail || !isPhoto(page.pageimage)) return false;
@@ -584,7 +585,7 @@ function drawMap(){
 
 function render(){
   renderStats();
-  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === tab));
+  document.querySelectorAll('.tabs .tab').forEach(t => { if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
   $('#view').innerHTML = tab === 'passport' ? renderPassport() : tab === 'community' ? renderFeed() : tab === 'map' ? renderMap() : tab === 'year' ? renderYear() : renderParks();
   if (tab === 'map') drawMap();
   renderAcct();
@@ -630,7 +631,7 @@ function openPark(id, editing){
         : '<p class="muted" style="grid-column:1/-1;margin:0">Sign in to tag friends by @username and to post publicly.</p>') +
       '<label class="field" style="grid-column:1/-1"><span>Memories of this place (optional)</span><textarea id="visitNote" maxlength="400" rows="4">' + esc(v && v.note ? v.note : '') + '</textarea></label>' +
       '<label class="check"><input type="checkbox" id="visitPublic"' + (v && v.public ? ' checked' : '') + (accounts.current ? '' : ' disabled') + '><span>Share this visit on the public feed. Leave it unticked to keep the visit private.</span></label>' +
-      '</div><p class="err" id="formErr" hidden></p><div class="actions" style="margin-top:12px">' +
+      '</div><p class="err" role="alert" id="formErr" hidden></p><div class="actions" style="margin-top:12px">' +
       '<button class="btn" type="submit" id="checkinSubmit">Stamp my passport</button></div></form>';
   }
   $('#dlgBody').innerHTML = h;
