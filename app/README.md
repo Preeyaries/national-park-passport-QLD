@@ -64,12 +64,28 @@ To use your own picture for a park, put the file in the `images` folder and map 
 const PHOTOS = { lamington: 'images/lamington.jpg', noosa: 'images/noosa.jpg' };
 ```
 
-## Accounts, tagging and the public feed (demo)
+## Accounts, tagging and the public feed
 
-- **Sign in or sign up** with an email and a username. An email that already has an account signs in. A new email creates an account and moves the current stamps into it.
-- **Tag friends** in the "Who did you go with?" field with `@username`. Each tagged friend gets the same park stamp in their own passport, marked "Stamp shared by @you".
-- **Public or private** is chosen per visit with the "Share this visit on the public feed" tick box. The default is private.
+The app has two modes, picked automatically from `js/config.js`.
+
+| | Demo mode (config empty) | Cloud mode (Supabase connected) |
+| --- | --- | --- |
+| Sign in | Email and password, password kept as a hash in the browser | Email and password with email confirmation and password reset, or Google |
+| Where data lives | This browser (`localStorage`) | Supabase database and private photo storage |
+| Demo accounts | `@mali` and `@tomq` | None |
+
+In both modes:
+
+- **Tag friends** in "Who did you go with?" with `@username`. The friend gets a **tag request**. The stamp goes into their passport only after they accept, marked "Stamp shared by @you".
+- **Public or private** is chosen per visit. The default is private.
 - **Community tab** lists public posts. Tap a username to see only that person's posts.
-- Two demo accounts are included: `@mali` and `@tomq`.
 
-This is a front-end demo. Accounts live in `localStorage`, there is no password and nothing is sent to a server. A real version needs a backend with email verification, a users table, a visits table with a `public` flag, and a tags table.
+To switch on cloud mode, follow `../supabase/SETUP.md`.
+
+### Files for cloud mode
+
+| File | What it does |
+| --- | --- |
+| `js/config.js` | Supabase project URL and anon key. Empty means demo mode |
+| `js/cloud.js` | Sign-up, sign-in, password reset, loading and saving visits, photo upload, tag requests, public feed |
+| `../supabase/schema.sql` | Tables, row level security rules and the photo bucket |

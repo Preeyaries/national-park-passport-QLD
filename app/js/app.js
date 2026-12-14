@@ -6,7 +6,8 @@ const SAMPLES = {
   girraween:{date:'2026-09-06', acts:[0], photo:null, sample:true}
 };
 let visits = load();
-// ---- Accounts (demo only: stored in this browser, no password, no server) ----
+// ---- Accounts in demo mode: stored in this browser, no password, no server ----
+// With Supabase configured (config.js), cloud.js handles accounts instead and CLOUD is true.
 const ACC_KEY = KEY + '-accounts-v1';
 const DEMO_USERS = {
   mali:{email:'mali@example.com', demo:true, visits:{
@@ -19,73 +20,173 @@ const DEMO_USERS = {
 let accounts = {users:{}, current:null};
 try { const raw = localStorage.getItem(ACC_KEY); if (raw) accounts = JSON.parse(raw); } catch(e){}
 for (const u in DEMO_USERS) if (!accounts.users[u]) accounts.users[u] = JSON.parse(JSON.stringify(DEMO_USERS[u]));
-if (accounts.current && accounts.users[accounts.current]) visits = accounts.users[accounts.current].visits; else accounts.current = null;
+accounts.requests = accounts.requests || [];
+if (!accounts.seeded){   // one example tag request so the accept flow can be tried as @mali
+  accounts.requests.push({id:'seed-tomq-magnetic', from:'tomq', to:'mali', park:'magnetic', date:'2026-09-20', photo:null, status:'pending'});
+  accounts.seeded = true;
+}
+if (!CLOUD && accounts.current && accounts.users[accounts.current]) visits = accounts.users[accounts.current].visits; else accounts.current = null;
 let feedUser = null;
 const TAG_RE = /@([a-z0-9_]{3,20})/gi;
 function saveAccounts(){ try { localStorage.setItem(ACC_KEY, JSON.stringify(accounts)); } catch(e){} }
 function signIn(u){ accounts.current = u; visits = accounts.users[u].visits; saveAccounts(); render(); if ($('#dlg').open) $('#dlg').close(); toast('Signed in as @' + u); }
-function signOut(){ accounts.current = null; saveAccounts(); visits = load(); render(); toast('Signed out'); }
-// Give every tagged friend the same park stamp. Returns the usernames that received a new stamp.
+function signOut(){ if (CLOUD) return Cloud.signOut(); accounts.current = null; saveAccounts(); visits = load(); render(); toast('Signed out'); }
+// Demo mode: send a tag request to every tagged friend. They get the stamp only after accepting.
+// Returns the usernames a request was sent to.
 function applyTags(id, withStr, date, photo){
-  const gave = [], me = accounts.current;
-  if (!me) return gave;
+  const sent = [], me = accounts.current;
+  if (!me) return sent;
   for (const m of withStr.matchAll(TAG_RE)){
     const u = m[1].toLowerCase(), usr = accounts.users[u];
-    if (!usr || u === me || usr.visits[id]) continue;
-    usr.visits[id] = {date, acts:[], photo, with:'@' + me, note:'', public:false, taggedBy:me};
-    gave.push(u);
+    if (!usr || u === me || sent.includes(u) || usr.visits[id]) continue;
+    if (accounts.requests.some(r => r.to === u && r.park === id && r.status === 'pending')) continue;
+    accounts.requests.push({id:'r' + Date.now().toString(36) + sent.length, from:me, to:u, park:id, date, photo, status:'pending'});
+    sent.push(u);
   }
-  return gave;
+  return sent;
 }
-function tagHTML(str){ return esc(str).replace(TAG_RE, (m, u) => accounts.users[u.toLowerCase()] ? '<button type="button" class="ulink" data-user="' + u.toLowerCase() + '">@' + u.toLowerCase() + '</button>' : m); }
-function renderAcct(){
-  $('#acct').innerHTML = accounts.current
-    ? '<span>Signed in as <b>@' + esc(accounts.current) + '</b></span><button class="btn ghost small" id="signOut">Sign out</button>'
-    : '<button class="btn ghost small" id="signIn">Sign in or create account</button><span class="muted">Sign in to tag friends and post publicly.</span>';
+function myRequests(){
+  if (!accounts.current) return [];
+  return CLOUD ? Cloud.requests : accounts.requests.filter(r => r.to === accounts.current && r.status === 'pending');
 }
-function openAuth(){
-  $('#dlgBody').innerHTML = '<div class="dlg-head"><div><span class="eyebrow">Account</span><h2 id="dlgTitle">Sign in or sign up</h2></div><button class="x" id="dlgClose" aria-label="Close">✕</button></div>' +
-    '<form id="auth" class="sec" novalidate><div class="form">' +
-    '<label class="field"><span>Email</span><input type="email" id="authEmail" autocomplete="email" placeholder="you@example.com"></label>' +
-    '<label class="field"><span>Username (new accounts only)</span><input type="text" id="authUser" maxlength="20" placeholder="for example ploy_hikes"></label>' +
-    '</div><p class="err" id="authErr" hidden></p><div class="actions" style="margin-top:12px"><button class="btn" type="submit">Continue</button></div></form>' +
-    '<p class="muted">An email that already has an account signs you in. A new email creates an account with the username, and the stamps already in this passport move into it.</p>' +
-    '<div class="sec"><h3>Demo accounts to try</h3><div class="actions">' + Object.keys(accounts.users).filter(u => accounts.users[u].demo).map(u => '<button type="button" class="btn ghost small" data-demo="' + u + '">@' + u + '</button>').join('') + '</div></div>' +
-    '<p class="muted">Demo sign-in. There is no password and nothing leaves this browser. A real app needs a server, email verification and sign-in with Google or Apple.</p>';
+async function respondRequest(rid, accept){
+  if (CLOUD) return Cloud.respond(rid, accept);
+  const r = accounts.requests.find(x => x.id === rid);
+  if (!r) return;
+  r.status = accept ? 'accepted' : 'declined';
+  if (accept && !visits[r.park]) visits[r.park] = {date:r.date, acts:[], photo:r.photo, with:'@' + r.from, note:'', public:false, taggedBy:r.from};
+  saveAccounts();
+}
+function knownUsers(){ return CLOUD ? [...Cloud.known] : Object.keys(accounts.users).filter(u => u !== accounts.current); }
+function openRequests(){
+  const list = myRequests();
+  $('#dlgBody').innerHTML = '<div class="dlg-head"><div><span class="eyebrow">Friends</span><h2 id="dlgTitle">Tag requests</h2></div><button class="x" id="dlgClose" aria-label="Close">✕</button></div>' +
+    (list.length ? '<ul class="reqs">' + list.map(r => {
+      const p = parkById[r.park];
+      return '<li class="req">' + (r.photo ? '<img src="' + esc(r.photo) + '" alt="Photo from @' + esc(r.from) + '">' : '') +
+        '<div><p><b>@' + esc(r.from) + '</b> says you were with them at <b>' + esc(p ? p.name : r.park) + '</b> on ' + niceDate(r.date) + '.</p>' +
+        '<div class="actions"><button class="btn small" data-req="' + esc(r.id) + '" data-accept="1">Accept and add the stamp</button>' +
+        '<button class="btn ghost small" data-req="' + esc(r.id) + '">Decline</button></div></div></li>';
+    }).join('') + '</ul>' : '<p class="muted">No tag requests right now.</p>');
   const dlg = $('#dlg'); if (!dlg.open) dlg.showModal();
   $('#dlgClose').onclick = () => dlg.close();
-  $('#auth').onsubmit = ev => {
+}
+function tagHTML(str){ return esc(str).replace(TAG_RE, (m, u) => (CLOUD || accounts.users[u.toLowerCase()]) ? '<button type="button" class="ulink" data-user="' + u.toLowerCase() + '">@' + u.toLowerCase() + '</button>' : m); }
+function renderAcct(){
+  const n = myRequests().length;
+  $('#acct').innerHTML = accounts.current
+    ? '<span>Signed in as <b>@' + esc(accounts.current) + '</b></span>' +
+      (n ? '<button class="btn small" id="reqBtn">Tag requests (' + n + ')</button>' : '') +
+      '<button class="btn ghost small" id="signOut">Sign out</button>'
+    : '<button class="btn ghost small" id="signIn">Sign in or create account</button><span class="muted">Sign in to tag friends and post publicly.</span>';
+}
+// ---- Sign in and sign up with email and password ----
+// Demo mode keeps only a hash of the password in this browser. Cloud mode uses Supabase Auth.
+async function hashPw(email, pw){
+  const text = email + ':' + pw;
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return 'sha256:' + [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch(e){   // crypto.subtle needs https or localhost, so a page opened as a file falls back to a simple hash
+    let h = 0x811c9dc5;
+    for (const c of text){ h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+    return 'fnv:' + h.toString(16);
+  }
+}
+async function demoSignIn(email, pw){
+  const u = Object.keys(accounts.users).find(k => accounts.users[k].email === email);
+  if (!u) throw new Error('There is no account with this email. Create one instead.');
+  const usr = accounts.users[u], h = await hashPw(email, pw);
+  if (usr.pw && usr.pw !== h) throw new Error('The email or password is wrong.');
+  if (!usr.pw) usr.pw = h;   // demo accounts made before passwords existed keep the first password used
+  signIn(u);
+}
+async function demoSignUp(email, pw, name){
+  if (Object.keys(accounts.users).some(k => accounts.users[k].email === email)) throw new Error('An account with this email already exists. Sign in instead.');
+  if (accounts.users[name]) throw new Error('@' + name + ' is taken. Try another username.');
+  accounts.users[name] = {email, pw: await hashPw(email, pw), visits};
+  signIn(name);
+}
+function openAuth(mode, email){
+  const up = mode === 'up';
+  $('#dlgBody').innerHTML = '<div class="dlg-head"><div><span class="eyebrow">Account</span><h2 id="dlgTitle">' + (up ? 'Create an account' : 'Sign in') + '</h2></div><button class="x" id="dlgClose" aria-label="Close">✕</button></div>' +
+    '<div class="authtabs" role="tablist"><button type="button" role="tab" class="tab" aria-selected="' + !up + '" data-authmode="in">Sign in</button>' +
+    '<button type="button" role="tab" class="tab" aria-selected="' + up + '" data-authmode="up">Create account</button></div>' +
+    '<form id="auth" class="sec" novalidate><div class="form">' +
+    '<label class="field" style="grid-column:1/-1"><span>Email</span><input type="email" id="authEmail" autocomplete="email" placeholder="you@example.com" value="' + esc(email || '') + '"></label>' +
+    (up ? '<label class="field" style="grid-column:1/-1"><span>Username</span><input type="text" id="authUser" maxlength="20" autocomplete="username" placeholder="for example ploy_hikes"></label>' : '') +
+    '<label class="field" style="grid-column:1/-1"><span>Password' + (up ? ' (at least 8 characters)' : '') + '</span><input type="password" id="authPw" autocomplete="' + (up ? 'new-password' : 'current-password') + '"></label>' +
+    '<label class="check"><input type="checkbox" id="authShow"><span>Show password</span></label>' +
+    '</div><p class="err" id="authErr" hidden></p><p class="ok" id="authOk" hidden></p>' +
+    '<div class="actions" style="margin-top:12px"><button class="btn" type="submit" id="authGo">' + (up ? 'Create account' : 'Sign in') + '</button>' +
+    (up ? '' : '<button type="button" class="btn ghost" id="forgotPw">Forgot password?</button>') + '</div></form>' +
+    (CLOUD
+      ? '<div class="sec"><h3>Or</h3><button type="button" class="btn ghost" id="googleIn">Continue with Google</button></div>'
+      : '<div class="sec"><h3>Demo accounts to try</h3><div class="actions">' + Object.keys(accounts.users).filter(u => accounts.users[u].demo).map(u => '<button type="button" class="btn ghost small" data-demo="' + u + '">@' + u + '</button>').join('') + '</div></div>' +
+        '<p class="muted">Demo mode: accounts stay in this browser only, with the password stored as a hash. Connect Supabase to sign in from any device.</p>');
+  const dlg = $('#dlg'); if (!dlg.open) dlg.showModal();
+  $('#dlgClose').onclick = () => dlg.close();
+  const err = $('#authErr'), ok = $('#authOk');
+  const fail = m => { ok.hidden = true; err.textContent = m; err.hidden = false; };
+  const note = m => { err.hidden = true; ok.textContent = m; ok.hidden = false; };
+  document.querySelectorAll('[data-authmode]').forEach(b => { b.onclick = () => openAuth(b.dataset.authmode, $('#authEmail').value.trim()); });
+  $('#authShow').onchange = e => { $('#authPw').type = e.target.checked ? 'text' : 'password'; };
+  if ($('#googleIn')) $('#googleIn').onclick = () => Cloud.signInGoogle().catch(e => fail(e.message));
+  if ($('#forgotPw')) $('#forgotPw').onclick = async () => {
+    const em = $('#authEmail').value.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(em)) return fail('Type your email above first, then press Forgot password.');
+    if (!CLOUD) return fail('Demo mode cannot reset passwords. Create a new demo account instead.');
+    try { await Cloud.resetPassword(em); note('If ' + em + ' has an account, a reset link is on its way. Open it on this device.'); }
+    catch(e){ fail(e.message); }
+  };
+  $('#auth').onsubmit = async ev => {
     ev.preventDefault();
-    const err = $('#authErr'), fail = m => { err.textContent = m; err.hidden = false; };
-    const email = $('#authEmail').value.trim().toLowerCase(), name = $('#authUser').value.trim().toLowerCase();
-    if (!/^\S+@\S+\.\S+$/.test(email)) return fail('Enter a valid email address, like you@example.com.');
-    const existing = Object.keys(accounts.users).find(u => accounts.users[u].email === email);
-    if (existing) return signIn(existing);
-    if (!/^[a-z0-9_]{3,20}$/.test(name)) return fail('Choose a username of 3 to 20 characters. Use letters, numbers or underscores.');
-    if (accounts.users[name]) return fail('@' + name + ' is taken. Try another username.');
-    accounts.users[name] = {email, visits};
-    signIn(name);
+    const em = $('#authEmail').value.trim().toLowerCase(), pw = $('#authPw').value;
+    const name = up ? $('#authUser').value.trim().toLowerCase() : '';
+    if (!/^\S+@\S+\.\S+$/.test(em)) return fail('Enter a valid email address, like you@example.com.');
+    if (up && !/^[a-z0-9_]{3,20}$/.test(name)) return fail('Choose a username of 3 to 20 characters. Use lowercase letters, numbers or underscores.');
+    if (up && pw.length < 8) return fail('Use a password of at least 8 characters.');
+    if (!up && !pw) return fail('Enter your password.');
+    const go = $('#authGo'); go.disabled = true;
+    try {
+      if (!CLOUD){ await (up ? demoSignUp(em, pw, name) : demoSignIn(em, pw)); return; }
+      if (!up){ await Cloud.signInPassword(em, pw); dlg.close(); return; }
+      if (await Cloud.signUp(em, pw, name) === 'signed-in'){ dlg.close(); return; }
+      $('#auth').outerHTML = '<p class="ok">Almost there. We sent a confirmation link to <b>' + esc(em) + '</b>. Open it on this device to finish creating your account.</p>';
+    } catch(e){ fail(e.message); }
+    finally { go.disabled = false; }
   };
 }
-function renderFeed(){
+// Public posts: from Supabase in cloud mode (null while loading), from the demo accounts otherwise.
+function feedPosts(){
+  if (CLOUD){
+    if (Cloud.feedFor !== (feedUser || '*')){ Cloud.loadFeed(feedUser); return null; }
+    return Cloud.posts;
+  }
   const posts = [];
   for (const u in accounts.users) for (const id in accounts.users[u].visits){
     const v = accounts.users[u].visits[id];
-    if (v.public && parkById[id] && (!feedUser || feedUser === u)) posts.push({u, p:parkById[id], v});
+    if (v.public && parkById[id] && (!feedUser || feedUser === u)) posts.push({u, p:parkById[id], v, demo:accounts.users[u].demo});
   }
-  posts.sort((a, b) => a.v.date < b.v.date ? 1 : -1);
+  return posts.sort((a, b) => a.v.date < b.v.date ? 1 : -1);
+}
+function renderFeed(){
+  const posts = feedPosts();
+  const status = posts === null ? '<div class="none">Loading posts…</div>'
+    : CLOUD && Cloud.feedError ? '<div class="none">' + esc(Cloud.feedError) + '</div>'
+    : posts.length ? '' : '<div class="none">No public posts yet. Tick "Share this visit on the public feed" when you check in.</div>';
   return '<div class="pages"><div class="feed-head"><div><h2 class="feed-title">' + (feedUser ? 'Posts by @' + esc(feedUser) : 'Community posts') + '</h2>' +
     '<span class="muted">Visits that travellers chose to share. Private visits never appear here.</span></div>' +
     (feedUser ? '<button class="btn ghost small" id="feedAll">Show everyone</button>' : '') + '</div>' +
-    (posts.length ? '' : '<div class="none">No public posts yet. Tick "Share this visit on the public feed" when you check in.</div>') +
-    '<div class="feed">' + posts.map(({u, p, v}) =>
+    status +
+    '<div class="feed">' + (posts || []).map(({u, p, v, demo}) =>
       '<article class="post"><header class="post-head"><span class="avatar" style="background:var(--ink-' + regionById[p.region].ink + ')">' + esc(u[0]) + '</span>' +
       '<div><button type="button" class="ulink" data-user="' + u + '">@' + esc(u) + '</button><br><span class="muted">' + niceDate(v.date) + ' at <button type="button" class="ulink" data-park="' + p.id + '">' + esc(p.name) + '</button></span></div>' +
       '<div class="post-stamp">' + stampSVG(p, v) + '</div></header>' +
       (v.photo ? '<img class="snap" src="' + v.photo + '" alt="Photo by @' + esc(u) + ' at ' + esc(p.name) + '">' : parkArt(p)) +
       (v.note ? '<p class="post-note">' + esc(v.note) + '</p>' : '') +
       (v.with ? '<p class="muted">With ' + tagHTML(v.with) + '</p>' : '') +
-      (accounts.users[u].demo ? '<div><span class="pill">Demo post</span></div>' : '') + '</article>').join('') +
+      (demo ? '<div><span class="pill">Demo post</span></div>' : '') + '</article>').join('') +
     '</div></div>';
 }
 
@@ -100,7 +201,7 @@ function load(){
   try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch(e){}
   return JSON.parse(JSON.stringify(SAMPLES));
 }
-function save(){ if (accounts.current) return saveAccounts(); try { localStorage.setItem(KEY, JSON.stringify(visits)); } catch(e){} }
+function save(){ if (CLOUD && accounts.current) return; if (accounts.current) return saveAccounts(); try { localStorage.setItem(KEY, JSON.stringify(visits)); } catch(e){} }
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -363,7 +464,7 @@ function render(){
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === tab));
   $('#view').innerHTML = tab === 'passport' ? renderPassport() : tab === 'community' ? renderFeed() : renderParks();
   renderAcct();
-  $('#foot').textContent = 'Inspired by the stamp booklet idea of the Thai national park passport. Starter set of ' + PARKS.length + ' parks. Queensland has more than 300 national parks, so this list will grow. Park photos load from Wikipedia when the app runs on your own computer with internet. Otherwise a drawn placeholder is shown. Nearby events are sample listings, not real bookings. Accounts are a demo: stamps, photos and posts are saved in this browser only. A real app would also confirm the visit with GPS.';
+  $('#foot').textContent = 'Inspired by the stamp booklet idea of the Thai national park passport. Starter set of ' + PARKS.length + ' parks. Queensland has more than 300 national parks, so this list will grow. Park photos load from Wikipedia when the app runs on your own computer with internet. Otherwise a drawn placeholder is shown. Nearby events are sample listings, not real bookings. ' + (CLOUD ? 'Signed-in stamps, photos and posts are saved to the cloud.' : 'Demo mode: accounts, stamps, photos and posts are saved in this browser only. Connect Supabase in js/config.js to turn on real accounts.') + ' A later version will also confirm the visit with GPS.';
   justStamped = null;
 }
 
@@ -401,12 +502,12 @@ function openPark(id, editing){
       '<label class="field"><span>Photo from the park</span><input type="file" id="visitPhoto" accept="image/*"></label>' +
       '<label class="field" style="grid-column:1/-1"><span>Who did you go with? Type names, or @username to tag a friend (optional)</span><input type="text" id="visitWith" maxlength="80" value="' + esc(v && v.with ? v.with : '') + '"></label>' +
       (accounts.current
-        ? '<div class="chips sm" style="grid-column:1/-1">' + Object.keys(accounts.users).filter(u => u !== accounts.current).map(u => '<button type="button" class="chip" data-tag="' + u + '">@' + esc(u) + '</button>').join('') + '</div><p class="muted" style="grid-column:1/-1;margin:0">A tagged friend gets this park stamp in their own passport.</p>'
+        ? '<div class="chips sm" style="grid-column:1/-1">' + knownUsers().map(u => '<button type="button" class="chip" data-tag="' + esc(u) + '">@' + esc(u) + '</button>').join('') + '</div><p class="muted" style="grid-column:1/-1;margin:0">A tagged friend gets a request, and the stamp goes into their passport after they accept.</p>'
         : '<p class="muted" style="grid-column:1/-1;margin:0">Sign in to tag friends by @username and to post publicly.</p>') +
       '<label class="field" style="grid-column:1/-1"><span>Memories of this place (optional)</span><textarea id="visitNote" maxlength="400" rows="4">' + esc(v && v.note ? v.note : '') + '</textarea></label>' +
       '<label class="check"><input type="checkbox" id="visitPublic"' + (v && v.public ? ' checked' : '') + (accounts.current ? '' : ' disabled') + '><span>Share this visit on the public feed. Leave it unticked to keep the visit private.</span></label>' +
       '</div><p class="err" id="formErr" hidden></p><div class="actions" style="margin-top:12px">' +
-      '<button class="btn" type="submit">Stamp my passport</button></div></form>';
+      '<button class="btn" type="submit" id="checkinSubmit">Stamp my passport</button></div></form>';
   }
   $('#dlgBody').innerHTML = h;
   const dlg = $('#dlg'); if (!dlg.open) dlg.showModal();
@@ -414,7 +515,9 @@ function openPark(id, editing){
 
   $('#dlgClose').onclick = () => dlg.close();
   if ($('#editVisit')) $('#editVisit').onclick = () => openPark(id, true);
-  if ($('#removeVisit')) $('#removeVisit').onclick = () => { delete visits[id]; save(); render(); dlg.close(); toast('Removed the ' + p.name + ' stamp'); };
+  if ($('#removeVisit')) $('#removeVisit').onclick = async () => {
+    if (CLOUD && accounts.current){ try { await Cloud.removeVisit(id); } catch(e){ return toast('Could not remove the stamp. Check your connection and try again.'); } }
+    delete visits[id]; save(); render(); dlg.close(); toast('Removed the ' + p.name + ' stamp'); };
   if ($('#checkin')) $('#checkin').onsubmit = async ev => {
     ev.preventDefault();
     const err = $('#formErr'), date = $('#visitDate').value, file = $('#visitPhoto').files[0];
@@ -429,13 +532,22 @@ function openPark(id, editing){
     const before = earnedIds();
     const acts = p.acts.map((_,i) => i).filter(i => $('#act' + i).checked);
     const withStr = $('#visitWith').value.trim();
-    visits[id] = {date, acts, photo, with: withStr, note: $('#visitNote').value.trim(), public: !!accounts.current && $('#visitPublic').checked};
-    const gave = applyTags(id, withStr, date, photo);
+    const nv = {date, acts, photo, with: withStr, note: $('#visitNote').value.trim(), public: !!accounts.current && $('#visitPublic').checked};
+    if (v && v.id){ nv.id = v.id; nv.photoPath = v.photoPath; }
+    if (v && v.taggedBy) nv.taggedBy = v.taggedBy;
+    let gave = [];
+    if (CLOUD && accounts.current){
+      const btn = $('#checkinSubmit'); btn.disabled = true; btn.textContent = 'Saving…';
+      try { gave = await Cloud.saveVisit(id, nv, file ? photo : null); }
+      catch(e){ btn.disabled = false; btn.textContent = 'Stamp my passport'; return fail('The visit could not be saved. ' + (e && e.message ? e.message : 'Check your connection and try again.')); }
+    }
+    visits[id] = nv;
+    if (!CLOUD) gave = applyTags(id, withStr, date, photo);
     tab = 'passport'; bookPos = pageOfPark(id) + (twoUp.matches ? 0 : 1);
     save();
     const fresh = allSecrets().filter(s => s.got && !before.includes(s.id));
     justStamped = id; render(); dlg.close();
-    toast('Stamped: ' + p.name + (fresh.length ? '. Secret stamp unlocked: ' + fresh.map(s => s.n).join(', ') : '') + (gave.length ? '. Also stamped for ' + gave.map(u => '@' + u).join(', ') : '') + (visits[id].public ? '. Posted to the public feed' : ''));
+    toast('Stamped: ' + p.name + (fresh.length ? '. Secret stamp unlocked: ' + fresh.map(s => s.n).join(', ') : '') + (gave.length ? '. Tag request sent to ' + gave.map(u => '@' + u).join(', ') : '') + (visits[id].public ? '. Posted to the public feed' : ''));
   };
 }
 
@@ -507,10 +619,23 @@ $('#dlg').addEventListener('click', e => {
   if (e.target === $('#dlg')) return $('#dlg').close();
   const t = e.target.closest('[data-tag]');
   if (t){ const i = $('#visitWith'), tag = '@' + t.dataset.tag; if (!i.value.includes(tag)) i.value = (i.value.trim() + ' ' + tag).trim(); return; }
-  const d = e.target.closest('[data-demo]'); if (d) return signIn(d.dataset.demo);
+  const rq = e.target.closest('[data-req]');
+  if (rq){
+    const accept = !!rq.dataset.accept;
+    rq.disabled = true;
+    respondRequest(rq.dataset.req, accept)
+      .then(() => { render(); openRequests(); toast(accept ? 'Stamp added to your passport' : 'Tag declined'); })
+      .catch(() => { rq.disabled = false; toast('Could not answer the tag request. Check your connection and try again.'); });
+    return;
+  }
+  const d = e.target.closest('[data-demo]'); if (d && !CLOUD) return signIn(d.dataset.demo);
   const ul = e.target.closest('[data-user]'); if (ul){ feedUser = ul.dataset.user; tab = 'community'; $('#dlg').close(); render(); }
 });
-$('#acct').addEventListener('click', e => { if (e.target.id === 'signIn') openAuth(); if (e.target.id === 'signOut') signOut(); });
+$('#acct').addEventListener('click', e => {
+  if (e.target.id === 'signIn') openAuth();
+  if (e.target.id === 'signOut') signOut();
+  if (e.target.id === 'reqBtn') openRequests();
+});
 
 render();
 loadWikiPhotos().catch(() => {});

@@ -11,6 +11,10 @@ A digital passport for Queensland national parks. Check in with a date and a pho
 - App prototype: https://preeyaries.github.io/national-park-passport-QLD/app/
 - Figma design: https://www.figma.com/design/vDgz9XXeqx9uj3zb79TLy3 (8 mobile screens and all 116 booklet pages)
 
+## Real accounts with Supabase
+
+The app runs in demo mode out of the box. To turn on real accounts, stored visits and photos, friend tag requests and a shared public feed, follow [supabase/SETUP.md](supabase/SETUP.md).
+
 ## Run locally
 
 Open `index.html` in a browser, or run `python -m http.server 8000` in this folder and open http://localhost:8000
@@ -21,4 +25,4 @@ In the repository on GitHub, open Settings, then Pages. Under "Build and deploym
 
 ## Status
 
-Student prototype. Accounts, tagging and the public feed are a front-end demo stored in the browser. Not affiliated with the Queensland Parks and Wildlife Service.
+Student prototype. Accounts, tagging and the public feed run on Supabase once it is connected, and as a browser-only demo before that. Not affiliated with the Queensland Parks and Wildlife Service.
