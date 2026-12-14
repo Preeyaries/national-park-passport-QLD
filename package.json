@@ -1,0 +1,11 @@
+{
+  "name": "qld-parks-passport",
+  "private": true,
+  "description": "A digital passport for Queensland national parks",
+  "scripts": {
+    "test": "node --test \"tests/*.test.*\""
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17"
+  }
+}
