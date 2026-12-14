@@ -459,10 +459,55 @@ function rowsHTML(rows){
   }).join('');
 }
 
+// ---- Map tab: every park as a pin, filled when stamped ----
+// Uses Leaflet with OpenStreetMap tiles, so it needs an internet connection.
+let mapFilter = 'all', leafMap = null;
+function inkColor(p){
+  try { return getComputedStyle(document.documentElement).getPropertyValue('--ink-' + regionById[p.region].ink).trim() || '#0f5c4a'; }
+  catch(e){ return '#0f5c4a'; }
+}
+function mapParks(){
+  return PARKS.filter(p => COORDS[p.id] && (mapFilter === 'all' || (mapFilter === 'visited') === !!visits[p.id]));
+}
+function renderMap(){
+  const got = PARKS.filter(p => visits[p.id]).length;
+  const f = (k, label) => '<button class="chip" data-mapf="' + k + '" aria-pressed="' + (mapFilter === k) + '">' + label + '</button>';
+  return '<div class="pages"><div class="feed-head"><div><h2 class="feed-title">Park map</h2>' +
+    '<span class="muted">' + got + ' of ' + PARKS.length + ' parks stamped. Filled pins are parks you have visited. Tap a pin to open its pages.</span></div>' +
+    '<div class="chips">' + f('all', 'All parks') + f('visited', 'Visited') + f('todo', 'Not yet') + '</div></div>' +
+    '<div id="map" class="map" role="region" aria-label="Map of Queensland national parks"></div>' +
+    '<p class="muted">Pins mark approximate park locations. Map data © OpenStreetMap contributors.</p>' +
+    '<ul class="maplist">' + mapParks().map(p => '<li><button type="button" class="ulink" data-park="' + p.id + '">' + esc(p.name) + '</button>' +
+      (visits[p.id] ? ' <span class="muted">stamped ' + niceDate(visits[p.id].date) + '</span>' : '') + '</li>').join('') + '</ul></div>';
+}
+function drawMap(){
+  if (leafMap){ leafMap.remove(); leafMap = null; }
+  const el = $('#map');
+  if (typeof L === 'undefined'){ el.innerHTML = '<div class="none">The map needs an internet connection. The list below still works.</div>'; return; }
+  leafMap = L.map(el, {scrollWheelZoom:false});
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:12, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(leafMap);
+  const pins = mapParks().map(p => {
+    const v = visits[p.id], ink = inkColor(p);
+    return L.circleMarker(COORDS[p.id], {radius:v ? 9 : 7, color:ink, weight:2, fillColor:v ? ink : '#ffffff', fillOpacity:v ? .9 : .85})
+      .bindPopup('<b>' + esc(p.name) + '</b><br>' + esc(regionById[p.region].name) + '<br>' +
+        (v ? 'Stamped ' + niceDate(v.date) : 'Not visited yet') +
+        '<br><button type="button" class="ulink" data-park="' + p.id + '">Open park pages</button>')
+      .addTo(leafMap);
+  });
+  // Leaflet stops clicks inside a popup from bubbling, so the popup button gets its own handler
+  leafMap.on('popupopen', e => {
+    const b = e.popup.getElement().querySelector('[data-park]');
+    if (b) b.onclick = () => goPark(b.dataset.park);
+  });
+  if (pins.length) leafMap.fitBounds(L.featureGroup(pins).getBounds(), {padding:[24, 24], maxZoom:9});
+  else leafMap.setView([-22.5, 145], 5);
+}
+
 function render(){
   renderStats();
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === tab));
-  $('#view').innerHTML = tab === 'passport' ? renderPassport() : tab === 'community' ? renderFeed() : renderParks();
+  $('#view').innerHTML = tab === 'passport' ? renderPassport() : tab === 'community' ? renderFeed() : tab === 'map' ? renderMap() : renderParks();
+  if (tab === 'map') drawMap();
   renderAcct();
   $('#foot').textContent = 'Inspired by the stamp booklet idea of the Thai national park passport. Starter set of ' + PARKS.length + ' parks. Queensland has more than 300 national parks, so this list will grow. Park photos load from Wikipedia when the app runs on your own computer with internet. Otherwise a drawn placeholder is shown. Nearby events are sample listings, not real bookings. ' + (CLOUD ? 'Signed-in stamps, photos and posts are saved to the cloud.' : 'Demo mode: accounts, stamps, photos and posts are saved in this browser only. Connect Supabase in js/config.js to turn on real accounts.') + ' A later version will also confirm the visit with GPS.';
   justStamped = null;
@@ -586,6 +631,8 @@ $('#view').addEventListener('click', e => {
   if (e.target.id === 'feedAll'){ feedUser = null; return render(); }
   if (e.target.id === 'prevPg') return turn(-1);
   if (e.target.id === 'nextPg' || e.target.id === 'openBook') return turn(1);
+  const mf = e.target.closest('[data-mapf]');
+  if (mf){ mapFilter = mf.dataset.mapf; return render(); }
   const chip = e.target.closest('.chip');
   if (chip){ regionFilter = chip.dataset.region; render(); return; }
   const b = e.target.closest('[data-checkin],[data-details],[data-jump]');

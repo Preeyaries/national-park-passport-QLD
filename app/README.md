@@ -64,6 +64,13 @@ To use your own picture for a park, put the file in the `images` folder and map 
 const PHOTOS = { lamington: 'images/lamington.jpg', noosa: 'images/noosa.jpg' };
 ```
 
+## Map
+
+The **Map** tab shows every park as a pin in its region's ink colour. Filled pins are parks you have stamped, hollow pins are parks still to visit. Filter by all, visited or not yet, and tap a pin to open that park's pages.
+
+- Built with [Leaflet](https://leafletjs.com) and OpenStreetMap tiles, so it needs an internet connection. Offline, the tab still lists the parks.
+- Pin positions are approximate and live in `COORDS` in `js/data.js`.
+
 ## Accounts, tagging and the public feed
 
 The app has two modes, picked automatically from `js/config.js`.

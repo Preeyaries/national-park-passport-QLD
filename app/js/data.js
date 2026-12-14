@@ -74,6 +74,24 @@ const PARKS = RAW.map(r => ({region:r[0], id:r[1], name:r[2], label:r[3], town:r
 const parkById = Object.fromEntries(PARKS.map(p => [p.id, p]));
 const regionById = Object.fromEntries(REGIONS.map(r => [r.id, r]));
 
+// Approximate map pin for each park [latitude, longitude], usually the main visitor area.
+// For exact park boundaries use the CAPAD dataset.
+const COORDS = {
+  lamington:[-28.23,153.13], springbrook:[-28.22,153.27], tamborine:[-27.92,153.19], burleigh:[-28.09,153.45],
+  mainrange:[-28.05,152.39], barney:[-28.28,152.70], daguilar:[-27.40,152.85], glasshouse:[-26.90,152.93],
+  noosa:[-26.39,153.10], kondalilla:[-26.68,152.88], moreton:[-27.10,153.42], naree:[-27.53,153.47],
+  girraween:[-28.83,151.94], bunya:[-26.87,151.57], sundown:[-28.88,151.60], crowsnest:[-27.27,152.11],
+  kgari:[-25.45,153.08], cooloola:[-25.93,153.07], burrum:[-25.18,152.60], deepwater:[-24.33,151.95], eurimbula:[-24.19,151.81],
+  carnarvon:[-25.06,148.23], blackdown:[-23.80,149.07], byfield:[-22.85,150.75], capcays:[-23.92,152.40],
+  cania:[-24.68,150.98], expedition:[-25.30,149.15],
+  eungella:[-21.13,148.49], whitsunday:[-20.28,149.03], hillsborough:[-20.92,149.04], conway:[-20.33,148.77],
+  magnetic:[-19.15,146.85], paluma:[-19.00,146.20], bowling:[-19.43,146.97], girringun:[-18.60,145.80], hinchinbrook:[-18.37,146.25],
+  daintree:[-16.30,145.40], wooroonooran:[-17.37,145.88], barron:[-16.84,145.64], chillagoe:[-17.15,144.52],
+  undara:[-18.20,144.60], rinyirru:[-15.00,144.25], kutini:[-12.72,143.30],
+  boodjamulla:[-18.70,138.48], porcupine:[-20.35,144.47], bladensburg:[-22.55,143.03], diamantina:[-23.68,141.13],
+  munga:[-25.70,138.80], currawinya:[-28.80,144.48], welford:[-25.00,143.40]
+};
+
 const GLOBAL_SECRETS = [
   {id:'g-first', n:'First Ink', h:'Collect your first stamp.', test:v => v.length >= 1},
   {id:'g-five', n:'Five Parks', h:'Collect five park stamps.', test:v => v.length >= 5},
