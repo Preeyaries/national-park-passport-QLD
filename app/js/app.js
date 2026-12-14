@@ -282,8 +282,24 @@ function takeImage(p, page){
 }
 async function loadWikiPhotos(){
   if (!USE_WIKIPEDIA_PHOTOS) return;
-  const need = PARKS.filter(p => !PHOTOS[p.id] && !wikiPhotos[p.id]);
+  let need = PARKS.filter(p => !PHOTOS[p.id] && !wikiPhotos[p.id]), gotFixed = 0;
   if (!need.length) return;
+  const fixed = need.filter(p => WIKI_FILE[p.id]);
+  if (fixed.length){   // parks with a chosen Commons file: one query gives the picture and its credit
+    try {
+      const data = await wikiQuery('prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=800&titles=' + encodeURIComponent(fixed.map(p => 'File:' + WIKI_FILE[p.id]).join('|')));
+      const pages = Object.values((data.query || {}).pages || {});
+      for (const p of fixed){
+        const pg = pages.find(x => x.title === ('File:' + WIKI_FILE[p.id]).replace(/_/g, ' ')), ii = pg && pg.imageinfo && pg.imageinfo[0];
+        if (!ii) continue;
+        const m = ii.extmetadata || {};
+        wikiPhotos[p.id] = {src:ii.thumburl || ii.url, file:WIKI_FILE[p.id], link:ii.descriptionurl,
+          credit:[plain(m.Artist && m.Artist.value).slice(0, 60), plain(m.LicenseShortName && m.LicenseShortName.value)].filter(Boolean).join(', ')};
+        gotFixed++;
+      }
+    } catch(e){}
+    need = need.filter(p => !WIKI_FILE[p.id]);
+  }
   const missed = [];
   for (const group of chunk(need, 20)){
     const data = await wikiQuery(IMG + '&titles=' + encodeURIComponent(group.map(wikiTitle).join('|')));
@@ -319,7 +335,7 @@ async function loadWikiPhotos(){
     } catch(e){}
   }
   try { localStorage.setItem(PHOTO_KEY, JSON.stringify(wikiPhotos)); } catch(e){}
-  if (got.length && document.activeElement && document.activeElement.id !== 'holderName') render();
+  if ((got.length || gotFixed) && document.activeElement && document.activeElement.id !== 'holderName') render();
 }
 
 function buildPages(){
@@ -491,9 +507,15 @@ function drawMap(){
     return L.circleMarker(COORDS[p.id], {radius:v ? 9 : 7, color:ink, weight:2, fillColor:v ? ink : '#ffffff', fillOpacity:v ? .9 : .85})
       .bindPopup('<b>' + esc(p.name) + '</b><br>' + esc(regionById[p.region].name) + '<br>' +
         (v ? 'Stamped ' + niceDate(v.date) : 'Not visited yet') +
-        '<br><button type="button" class="ulink" data-park="' + p.id + '">Open park pages</button>')
-      .addTo(leafMap);
+        '<br><button type="button" class="ulink" data-park="' + p.id + '">Open park pages</button>');
   });
+  // Pins that sit close together merge into a numbered circle until you zoom in
+  const layer = L.markerClusterGroup
+    ? L.markerClusterGroup({showCoverageOnHover:false, maxClusterRadius:36, spiderfyOnMaxZoom:true,
+        iconCreateFunction: c => L.divIcon({html:'<span>' + c.getChildCount() + '</span>', className:'pin-cluster', iconSize:[34, 34]})})
+    : L.featureGroup();
+  pins.forEach(m => layer.addLayer(m));
+  layer.addTo(leafMap);
   // Leaflet stops clicks inside a popup from bubbling, so the popup button gets its own handler
   leafMap.on('popupopen', e => {
     const b = e.popup.getElement().querySelector('[data-park]');

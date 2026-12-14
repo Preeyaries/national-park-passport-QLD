@@ -115,3 +115,5 @@ const WIKI = {
   moreton:'Moreton Island National Park', naree:'Naree Budjong Djara National Park',
   kgari:'Great Sandy National Park', cooloola:'Cooloola Recreation Area'
 };
+// A chosen Wikimedia Commons photo for parks whose article's main image is a map.
+const WIKI_FILE = { boodjamulla:'Lawn Hill Gorge.JPG' };
