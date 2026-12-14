@@ -75,6 +75,10 @@ The app is a Progressive Web App (PWA).
 
 Files: `manifest.webmanifest` (name, colours, icons), `sw.js` (offline caching), `icons/`. When you add a new app file, add it to `SHELL_FILES` in `sw.js` and bump `VERSION`.
 
+## Share image
+
+On a stamped park's visit record, **Share image** makes a 1080 × 1920 picture (story size) with the photo, the stamp, the park name, the date, who you went with and your memories. On a phone it opens the share sheet. On a computer it shows a preview with a download button. The drawing code is in `js/share.js`.
+
 ## Map
 
 The **Map** tab shows every park as a pin in its region's ink colour. Filled pins are parks you have stamped, hollow pins are parks still to visit. Filter by all, visited or not yet, and tap a pin to open that park's pages.

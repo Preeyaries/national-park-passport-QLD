@@ -394,6 +394,7 @@ function parkRightHTML(p){
     (v && parkSecretEarned(p) ? '<span class="hint"><b>Secret stamp found:</b> ' + esc(p.secret.n) + '</span>' : '') +
     '<div class="actions"><button class="btn small" data-checkin="' + p.id + '">' + (v ? 'Edit this visit' : 'Check in to collect the stamp') + '</button>' +
     (v ? '<span class="pill' + (v.public ? ' on' : '') + '">' + (v.public ? 'Public post' : 'Private') + '</span>' : '') +
+    (v ? '<button class="btn ghost small" data-share="' + p.id + '">Share image</button>' : '') +
     (v && v.pending ? '<span class="pill">Waiting to sync</span>' : '') +
     (v && v.taggedBy ? '<span class="muted">Stamp shared by @' + esc(v.taggedBy) + '</span>' : '') + '</div>';
 }
@@ -669,6 +670,8 @@ $('#view').addEventListener('click', e => {
   if (mf){ mapFilter = mf.dataset.mapf; return render(); }
   const chip = e.target.closest('.chip');
   if (chip){ regionFilter = chip.dataset.region; render(); return; }
+  const sh = e.target.closest('[data-share]');
+  if (sh) return shareCard(sh.dataset.share);
   const b = e.target.closest('[data-checkin],[data-details],[data-jump]');
   if (b){
     if (b.dataset.checkin) return openPark(b.dataset.checkin, true);
