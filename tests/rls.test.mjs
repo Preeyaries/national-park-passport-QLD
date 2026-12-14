@@ -49,6 +49,11 @@ test('visits: only your own, never in the future, private by default', async () 
   assert.equal((await as(B, `delete from visits where id = '${visitId}' returning id`)).length, 0);
 });
 
+test('verified only takes the two allowed values', async () => {
+  await as(A, `update visits set verified = 'photo' where id = '${visitId}'`);
+  await assert.rejects(as(A, `update visits set verified = 'trust me' where id = '${visitId}'`), /check constraint/);
+});
+
 test('tags: only from your own visit, pending, and only the friend can answer', async () => {
   await assert.rejects(as(B, `insert into tags (visit_id, from_user, to_user) values ('${visitId}', '${B}', '${X}')`), denied);
   await assert.rejects(as(A, `insert into tags (visit_id, from_user, to_user, status) values ('${visitId}', '${A}', '${X}', 'accepted')`), denied);

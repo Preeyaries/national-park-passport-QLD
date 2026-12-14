@@ -395,6 +395,7 @@ function parkRightHTML(p){
     (v && parkSecretEarned(p) ? '<span class="hint"><b>Secret stamp found:</b> ' + esc(p.secret.n) + '</span>' : '') +
     '<div class="actions"><button class="btn small" data-checkin="' + p.id + '">' + (v ? 'Edit this visit' : 'Check in to collect the stamp') + '</button>' +
     (v ? '<span class="pill' + (v.public ? ' on' : '') + '">' + (v.public ? 'Public post' : 'Private') + '</span>' : '') +
+    (v && v.verified ? '<span class="pill on" title="' + (v.verified === 'gps' ? 'Checked with the phone location' : 'Checked with the photo location') + '">✓ Verified</span>' : '') +
     (v ? '<button class="btn ghost small" data-share="' + p.id + '">Share image</button>' : '') +
     (v && v.pending ? '<span class="pill">Waiting to sync</span>' : '') +
     (v && v.taggedBy ? '<span class="muted">Stamp shared by @' + esc(v.taggedBy) + '</span>' : '') + '</div>';
@@ -602,7 +603,7 @@ function openPark(id, editing){
   if (v && !editing){
     h += '<div class="visit">' + stampSVG(p, v, justStamped === id ? 'thump' : '') + '<div class="meta">' +
       (v.photo ? '<img src="' + v.photo + '" alt="Your photo from ' + esc(p.name) + '">' : '<span class="s">' + (v.sample ? 'Sample visit. No photo attached.' : 'No photo attached.') + '</span>') +
-      '<span>Visited <b>' + niceDate(v.date) + '</b></span>' +
+      '<span>Visited <b>' + niceDate(v.date) + '</b>' + (v.verified ? ' <span class="pill on">✓ Verified at the park</span>' : '') + '</span>' +
       (v.with ? '<span>Went with ' + esc(v.with) + '</span>' : '') +
       (v.note ? '<span class="quote">' + esc(v.note) + '</span>' : '') +
       (parkSecretEarned(p) ? '<span class="hint"><b>Secret stamp found:</b> ' + esc(p.secret.n) + '</span>' : '') +
@@ -625,6 +626,9 @@ function openPark(id, editing){
     h += '<form id="checkin" class="sec" novalidate><h3>' + (v ? 'Update your visit' : 'Check in to collect the stamp') + '</h3><div class="form">' +
       '<label class="field"><span>Date of visit</span><input type="date" id="visitDate" max="' + todayISO() + '" value="' + (v ? v.date : todayISO()) + '"></label>' +
       '<label class="field"><span>Photo from the park</span><input type="file" id="visitPhoto" accept="image/*"></label>' +
+      '<div class="verify" style="grid-column:1/-1"><p class="muted" id="verifyNote" aria-live="polite">' +
+        (v && v.verified ? '✓ This visit is verified.' : 'A photo taken at the park verifies the visit. You can also check your location while you are there.') + '</p>' +
+        '<button type="button" class="btn ghost small" id="verifyHere">Check my location now</button></div>' +
       '<label class="field" style="grid-column:1/-1"><span>Who did you go with? Type names, or @username to tag a friend (optional)</span><input type="text" id="visitWith" maxlength="80" value="' + esc(v && v.with ? v.with : '') + '"></label>' +
       (accounts.current
         ? '<div class="chips sm" style="grid-column:1/-1">' + knownUsers().map(u => '<button type="button" class="chip" data-tag="' + esc(u) + '">@' + esc(u) + '</button>').join('') + '</div><p class="muted" style="grid-column:1/-1;margin:0">A tagged friend gets a request, and the stamp goes into their passport after they accept.</p>'
@@ -640,6 +644,34 @@ function openPark(id, editing){
 
   $('#dlgClose').onclick = () => dlg.close();
   if ($('#editVisit')) $('#editVisit').onclick = () => openPark(id, true);
+  // visit check: photo location first, phone location as a second way
+  let verified = v && v.verified ? v.verified : null;
+  const vnote = $('#verifyNote');
+  if ($('#visitPhoto')) $('#visitPhoto').onchange = async () => {
+    const f = $('#visitPhoto').files[0];
+    if (!f) return;
+    const r = await photoCheck(id, f);
+    let dated = '';
+    const dateIn = $('#visitDate');
+    if (r.exif && r.exif.date && r.exif.date <= todayISO() && dateIn.value === (v ? v.date : todayISO())){ dateIn.value = r.exif.date; dated = ' Date set to the day the photo was taken.'; }
+    if (!r.place){ vnote.textContent = (verified ? '✓ This visit is verified. ' : '') + 'This photo has no location, so it cannot verify the visit.' + dated; return; }
+    if (r.place.inside){ verified = 'photo'; vnote.textContent = '✓ Verified: the photo was taken ' + r.place.km + ' km from the park.' + dated; }
+    else {
+      if (verified === 'photo') verified = null;
+      vnote.textContent = 'This photo was taken ' + r.place.km + ' km from ' + p.name + ', so it does not verify the visit. You can still save it.' + dated;
+    }
+  };
+  if ($('#verifyHere')) $('#verifyHere').onclick = async () => {
+    if (!navigator.geolocation){ vnote.textContent = 'This device cannot share its location.'; return; }
+    vnote.textContent = 'Checking your location…';
+    try {
+      const r = await hereCheck(id);
+      if (r.inside){ verified = 'gps'; $('#visitDate').value = todayISO(); vnote.textContent = '✓ Verified: you are ' + r.km + ' km from the park. Date set to today.'; }
+      else vnote.textContent = 'You are ' + r.km + ' km from ' + p.name + '. Try again when you are at the park.';
+    } catch(e){
+      vnote.textContent = e && e.code === 1 ? 'Location access was declined. Allow location for this site to check.' : 'Your location could not be found. Try again outdoors.';
+    }
+  };
   if ($('#removeVisit')) $('#removeVisit').onclick = async () => {
     if (CLOUD && accounts.current){ try { await Cloud.removeVisit(id); } catch(e){ return toast('Could not remove the stamp. Check your connection and try again.'); } }
     delete visits[id]; save(); render(); dlg.close(); toast('Removed the ' + p.name + ' stamp'); };
@@ -657,7 +689,7 @@ function openPark(id, editing){
     const before = earnedIds();
     const acts = p.acts.map((_,i) => i).filter(i => $('#act' + i).checked);
     const withStr = $('#visitWith').value.trim();
-    const nv = {date, acts, photo, with: withStr, note: $('#visitNote').value.trim(), public: !!accounts.current && $('#visitPublic').checked};
+    const nv = {date, acts, photo, with: withStr, note: $('#visitNote').value.trim(), public: !!accounts.current && $('#visitPublic').checked, verified};
     if (v && v.id){ nv.id = v.id; nv.photoPath = v.photoPath; }
     if (v && v.taggedBy) nv.taggedBy = v.taggedBy;
     let gave = [];

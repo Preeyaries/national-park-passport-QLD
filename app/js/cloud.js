@@ -27,7 +27,7 @@ const Cloud = (() => {
     return out;
   }
   const toVisit = (r, urls) => ({id:r.id, date:r.visited_on, acts:r.acts || [], photo:urls[r.photo_path] || null, photoPath:r.photo_path,
-    with:r.went_with || '', note:r.note || '', public:r.is_public, taggedBy:r.tagger ? r.tagger.username : null});
+    with:r.went_with || '', note:r.note || '', public:r.is_public, verified:r.verified || null, taggedBy:r.tagger ? r.tagger.username : null});
 
   // ---- loading the signed-in user's data ----
   async function loadMine(){
@@ -197,7 +197,7 @@ const Cloud = (() => {
   async function saveVisitNow(parkId, v, newPhoto){
     const photo_path = newPhoto ? await uploadPhoto(parkId, newPhoto) : (v.photoPath || null);
     const row = {user_id:C.me.id, park_id:parkId, visited_on:v.date, acts:v.acts, photo_path, went_with:v.with,
-      note:v.note, is_public:v.public, updated_at:new Date().toISOString()};
+      note:v.note, is_public:v.public, verified:v.verified || null, updated_at:new Date().toISOString()};
     const {data, error} = await sb.from('visits').upsert(row, {onConflict:'user_id,park_id'}).select('id').single();
     if (error) throw error;
     v.id = data.id; v.photoPath = photo_path;

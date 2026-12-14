@@ -21,6 +21,7 @@ A digital stamp passport for Queensland national parks. Check in at a park with 
 Also included:
 
 - **Secret stamps** for seasons and special moments, such as whale season at K'gari or glow-worms after dark at Springbrook, plus milestones at 10, 25 and 50 parks
+- **Verified visits.** A photo's location, or the phone's location at the park, marks the stamp as verified. Only the result is kept, never the coordinates
 - **Accounts** with email and password, email confirmation, password reset and Google sign-in
 - **A community feed** of visits people chose to share
 - **Works offline.** Install it on a phone, open it without signal, and check-ins sync when you are back in range
@@ -85,10 +86,11 @@ npm install
 npm test
 ```
 
-20 tests run on every push with GitHub Actions:
+25 tests run on every push with GitHub Actions:
 
 - `tests/app.test.js` covers park data, stamps and secret stamps, sign-up and sign-in, friend tags, the feed, map filters and the year recap
 - `tests/cloud.test.js` runs the Supabase layer against a fake client: loading, saving with photos, accepting tags, the offline queue and the feed
+- `tests/verify.test.js` builds photos with GPS data and checks the visit check reads them correctly
 - `tests/rls.test.mjs` runs `supabase/schema.sql` in PGlite, an in-memory Postgres, and checks every access rule as different users
 
 ## Project structure
@@ -98,6 +100,7 @@ index.html              project website
 app/
   index.html            the app
   js/data.js            parks, regions, map pins, secret stamp rules
+  js/verify.js          visit check from photo or phone location
   js/app.js             booklet, check-in, map, year, feed, demo accounts
   js/cloud.js           Supabase sign-in, sync, tags, feed, offline queue
   js/share.js           share images
@@ -121,7 +124,7 @@ Then open http://localhost:8000/app/ for the app, or http://localhost:8000 for t
 
 ## What is next
 
-- Confirm a visit with GPS or the photo's location against the official park boundaries (CAPAD dataset)
+- Move the visit check to the server and test it against the official park boundaries (CAPAD dataset), so it cannot be faked from the browser
 - Grow from 50 parks to every national park in Queensland, then other states
 - Real event listings near each park
 - A park manager view for running seasonal secret stamps

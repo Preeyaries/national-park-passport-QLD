@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const APP_JS = path.join(__dirname, '..', 'app', 'js');
-const FILES = ['data.js', 'config.js', 'cloud.js', 'app.js', 'share.js'];
+const FILES = ['data.js', 'verify.js', 'config.js', 'cloud.js', 'app.js', 'share.js'];
 
 function fakeElement(){
   return {innerHTML:'', textContent:'', value:'', hidden:false, open:false, disabled:false, dataset:{},

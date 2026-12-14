@@ -19,6 +19,7 @@ create table public.visits (
   went_with text not null default '',
   note text not null default '' check (char_length(note) <= 400),
   is_public boolean not null default false,
+  verified text check (verified in ('photo', 'gps')),   -- how the visit was checked, null when it was not
   tagged_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),

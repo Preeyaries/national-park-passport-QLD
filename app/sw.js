@@ -1,8 +1,8 @@
 // Service worker: lets the installed app open and work without signal.
 // Bump VERSION whenever the list of app files changes.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL = 'shell-' + VERSION, RUNTIME = 'runtime-' + VERSION;
-const SHELL_FILES = ['./', 'index.html', 'css/styles.css', 'js/data.js', 'js/config.js', 'js/cloud.js', 'js/app.js', 'js/share.js',
+const SHELL_FILES = ['./', 'index.html', 'css/styles.css', 'js/data.js', 'js/verify.js', 'js/config.js', 'js/cloud.js', 'js/app.js', 'js/share.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 const LIBS = /^https:\/\/(unpkg\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const MEDIA = /^https:\/\/([a-c]\.)?tile\.openstreetmap\.org\/|^https:\/\/(upload|thumb)\.wikimedia\.org\//;

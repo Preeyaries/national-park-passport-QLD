@@ -64,6 +64,17 @@ To use your own picture for a park, put the file in the `images` folder and map 
 const PHOTOS = { lamington: 'images/lamington.jpg', noosa: 'images/noosa.jpg' };
 ```
 
+## Verified visits
+
+A visit can be marked **✓ Verified** in two ways, both in the check-in form:
+
+- **Photo location.** When you choose a photo, the app reads its GPS position and date from the EXIF data. If it was taken inside the park, the visit is verified, and the visit date is set to the day the photo was taken.
+- **Phone location.** **Check my location now** asks the browser for your position. If you are inside the park, the visit is verified.
+
+Each park has a pin and a radius (`COORDS` in `js/data.js`, `VERIFY_RADIUS_KM` in `js/verify.js`). Only the result (`photo` or `gps`) is saved, never the coordinates. The check runs in the browser, so it stops casual cheating but is not tamper-proof. A stronger version would run on the server against the official park boundaries.
+
+Some phones remove the location from photos when they are shared or uploaded. On an iPhone, the photo keeps its location only when location access for the Camera is on.
+
 ## Install on a phone and use it offline
 
 The app is a Progressive Web App (PWA).
