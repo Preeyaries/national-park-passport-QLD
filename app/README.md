@@ -64,6 +64,17 @@ To use your own picture for a park, put the file in the `images` folder and map 
 const PHOTOS = { lamington: 'images/lamington.jpg', noosa: 'images/noosa.jpg' };
 ```
 
+## Install on a phone and use it offline
+
+The app is a Progressive Web App (PWA).
+
+- **Android (Chrome)**: open the app, then tap **Install app** next to the sign-in button, or use the browser menu and choose **Install app**.
+- **iPhone (Safari)**: tap **Share**, then **Add to Home Screen**.
+- **Offline**: after the first visit the app opens without signal. The passport, park pages and check-ins all work. Map tiles and park photos you have already seen stay available, new ones need signal.
+- **Check-ins without signal when signed in**: they are saved on the device, marked **Waiting to sync**, and sent to your account when the signal comes back.
+
+Files: `manifest.webmanifest` (name, colours, icons), `sw.js` (offline caching), `icons/`. When you add a new app file, add it to `SHELL_FILES` in `sw.js` and bump `VERSION`.
+
 ## Map
 
 The **Map** tab shows every park as a pin in its region's ink colour. Filled pins are parks you have stamped, hollow pins are parks still to visit. Filter by all, visited or not yet, and tap a pin to open that park's pages.

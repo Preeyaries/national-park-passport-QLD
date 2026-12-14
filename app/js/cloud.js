@@ -36,6 +36,8 @@ const Cloud = (() => {
     const urls = await signedUrls(data.map(r => r.photo_path));
     const mine = {};
     data.forEach(r => { if (parkById[r.park_id]) mine[r.park_id] = toVisit(r, urls); });
+    // check-ins still waiting to sync stay visible
+    readQ().filter(x => x.userId === C.me.id).forEach(x => { mine[x.parkId] = Object.assign({}, x.v, {pending:true}); });
     visits = mine;
   }
   async function loadRequests(){
@@ -69,6 +71,7 @@ const Cloud = (() => {
     catch(e){ toast('Could not load your passport. Check your connection and reload the page.'); }
     C.feedFor = null;
     render();
+    flushQueue();
     if (C.requests.length) toast('You have ' + C.requests.length + ' tag request' + (C.requests.length > 1 ? 's' : '') + ' waiting');
   }
   // Supabase advises against awaiting its own calls inside this callback, so the work runs on the next tick.
@@ -158,8 +161,40 @@ const Cloud = (() => {
     if (error) throw error;
     return path;
   }
-  // Returns the usernames a tag request was sent to.
+  // ---- offline queue: check-ins made without signal wait here and are sent when the signal is back ----
+  const QKEY = 'qld-parks-passport-v1-queue';
+  const readQ = () => { try { return JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch(e){ return []; } };
+  const writeQ = q => { try { localStorage.setItem(QKEY, JSON.stringify(q)); } catch(e){} };
+  const isNetworkError = e => e instanceof TypeError || /failed to fetch|network|load failed/i.test((e && e.message) || '');
+  function queueVisit(parkId, v, newPhoto){
+    const q = readQ().filter(x => !(x.userId === C.me.id && x.parkId === parkId));
+    q.push({userId:C.me.id, parkId, v, newPhoto});
+    writeQ(q);
+    v.pending = true;
+  }
+  async function flushQueue(){
+    if (!C.me || navigator.onLine === false) return 0;
+    const left = []; let sent = 0;
+    for (const item of readQ()){
+      if (item.userId !== C.me.id){ left.push(item); continue; }
+      try {
+        delete item.v.pending;
+        await saveVisitNow(item.parkId, item.v, item.newPhoto);
+        if (visits[item.parkId]) Object.assign(visits[item.parkId], {id:item.v.id, photoPath:item.v.photoPath, pending:false});
+        sent++;
+      } catch(e){ item.v.pending = true; left.push(item); }
+    }
+    writeQ(left);
+    if (sent){ render(); toast(sent + ' check-in' + (sent > 1 ? 's' : '') + ' synced to your account'); }
+    return sent;
+  }
+  // Saves now when online, otherwise queues. Returns the usernames a tag request was sent to.
   async function saveVisit(parkId, v, newPhoto){
+    if (navigator.onLine === false){ queueVisit(parkId, v, newPhoto); return []; }
+    try { return await saveVisitNow(parkId, v, newPhoto); }
+    catch(e){ if (isNetworkError(e)){ queueVisit(parkId, v, newPhoto); return []; } throw e; }
+  }
+  async function saveVisitNow(parkId, v, newPhoto){
     const photo_path = newPhoto ? await uploadPhoto(parkId, newPhoto) : (v.photoPath || null);
     const row = {user_id:C.me.id, park_id:parkId, visited_on:v.date, acts:v.acts, photo_path, went_with:v.with,
       note:v.note, is_public:v.public, updated_at:new Date().toISOString()};
@@ -227,5 +262,5 @@ const Cloud = (() => {
     if (tab === 'community') render();
   }
 
-  return Object.assign(C, {signInPassword, signUp, resetPassword, signInGoogle, signOut, saveVisit, removeVisit, respond, loadFeed});
+  return Object.assign(C, {flushQueue, signInPassword, signUp, resetPassword, signInGoogle, signOut, saveVisit, removeVisit, respond, loadFeed});
 })();

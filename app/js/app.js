@@ -74,11 +74,13 @@ function openRequests(){
 function tagHTML(str){ return esc(str).replace(TAG_RE, (m, u) => (CLOUD || accounts.users[u.toLowerCase()]) ? '<button type="button" class="ulink" data-user="' + u.toLowerCase() + '">@' + u.toLowerCase() + '</button>' : m); }
 function renderAcct(){
   const n = myRequests().length;
-  $('#acct').innerHTML = accounts.current
+  const extra = (navigator.onLine === false ? '<span class="pill">Offline</span>' : '') +
+    (installPrompt ? '<button class="btn ghost small" id="installBtn">Install app</button>' : '');
+  $('#acct').innerHTML = extra + (accounts.current
     ? '<span>Signed in as <b>@' + esc(accounts.current) + '</b></span>' +
       (n ? '<button class="btn small" id="reqBtn">Tag requests (' + n + ')</button>' : '') +
       '<button class="btn ghost small" id="signOut">Sign out</button>'
-    : '<button class="btn ghost small" id="signIn">Sign in or create account</button><span class="muted">Sign in to tag friends and post publicly.</span>';
+    : '<button class="btn ghost small" id="signIn">Sign in or create account</button><span class="muted">Sign in to tag friends and post publicly.</span>');
 }
 // ---- Sign in and sign up with email and password ----
 // Demo mode keeps only a hash of the password in this browser. Cloud mode uses Supabase Auth.
@@ -189,6 +191,15 @@ function renderFeed(){
       (demo ? '<div><span class="pill">Demo post</span></div>' : '') + '</article>').join('') +
     '</div></div>';
 }
+
+// ---- Install as an app and work offline (service worker in sw.js) ----
+let installPrompt = null;
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; renderAcct(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; renderAcct(); toast('Installed. Open QLD Parks Passport from your home screen.'); });
+window.addEventListener('online', () => { renderAcct(); toast('Back online'); if (CLOUD) Cloud.flushQueue(); });
+window.addEventListener('offline', () => { renderAcct(); toast('You are offline. New check-ins are saved on this device.'); });
 
 let tab = 'passport', regionFilter = 'all', query = '', justStamped = null;
 let bookPos = 1;
@@ -383,6 +394,7 @@ function parkRightHTML(p){
     (v && parkSecretEarned(p) ? '<span class="hint"><b>Secret stamp found:</b> ' + esc(p.secret.n) + '</span>' : '') +
     '<div class="actions"><button class="btn small" data-checkin="' + p.id + '">' + (v ? 'Edit this visit' : 'Check in to collect the stamp') + '</button>' +
     (v ? '<span class="pill' + (v.public ? ' on' : '') + '">' + (v.public ? 'Public post' : 'Private') + '</span>' : '') +
+    (v && v.pending ? '<span class="pill">Waiting to sync</span>' : '') +
     (v && v.taggedBy ? '<span class="muted">Stamp shared by @' + esc(v.taggedBy) + '</span>' : '') + '</div>';
 }
 
@@ -614,7 +626,7 @@ function openPark(id, editing){
     save();
     const fresh = allSecrets().filter(s => s.got && !before.includes(s.id));
     justStamped = id; render(); dlg.close();
-    toast('Stamped: ' + p.name + (fresh.length ? '. Secret stamp unlocked: ' + fresh.map(s => s.n).join(', ') : '') + (gave.length ? '. Tag request sent to ' + gave.map(u => '@' + u).join(', ') : '') + (visits[id].public ? '. Posted to the public feed' : ''));
+    toast('Stamped: ' + p.name + (fresh.length ? '. Secret stamp unlocked: ' + fresh.map(s => s.n).join(', ') : '') + (gave.length ? '. Tag request sent to ' + gave.map(u => '@' + u).join(', ') : '') + (visits[id].pending ? '. Saved on this device and will sync when you are back online' : visits[id].public ? '. Posted to the public feed' : ''));
   };
 }
 
@@ -704,6 +716,7 @@ $('#acct').addEventListener('click', e => {
   if (e.target.id === 'signIn') openAuth();
   if (e.target.id === 'signOut') signOut();
   if (e.target.id === 'reqBtn') openRequests();
+  if (e.target.id === 'installBtn' && installPrompt){ installPrompt.prompt(); installPrompt.userChoice.finally(() => { installPrompt = null; renderAcct(); }); }
 });
 
 render();
