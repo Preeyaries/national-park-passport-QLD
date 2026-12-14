@@ -139,17 +139,89 @@ async function shareCard(id){
   let blob;
   try { blob = await makeCard(p, v); }
   catch(e){ return toast('The image could not be made. Try again.'); }
-  const name = 'parks-passport-' + id + '.png';
+  deliver(blob, 'parks-passport-' + id + '.png', p.name + ' · QLD Parks Passport', p.name);
+}
+
+// Gives the image to the phone's share sheet, or shows a preview with a download button on a computer
+async function deliver(blob, name, title, heading){
   const file = typeof File === 'function' ? new File([blob], name, {type:'image/png'}) : null;
   if (file && navigator.canShare && navigator.canShare({files:[file]})){
-    try { await navigator.share({files:[file], title:p.name + ' · QLD Parks Passport'}); return; }
+    try { await navigator.share({files:[file], title}); return; }
     catch(e){ if (e && e.name === 'AbortError') return; }
   }
   const url = URL.createObjectURL(blob);
-  $('#dlgBody').innerHTML = '<div class="dlg-head"><div><span class="eyebrow">Share</span><h2 id="dlgTitle">' + esc(p.name) + '</h2></div><button class="x" id="dlgClose" aria-label="Close">✕</button></div>' +
-    '<img class="share-prev" src="' + url + '" alt="Share image for ' + esc(p.name) + '">' +
+  $('#dlgBody').innerHTML = '<div class="dlg-head"><div><span class="eyebrow">Share</span><h2 id="dlgTitle">' + esc(heading) + '</h2></div><button class="x" id="dlgClose" aria-label="Close">✕</button></div>' +
+    '<img class="share-prev" src="' + url + '" alt="Share image: ' + esc(heading) + '">' +
     '<div class="actions"><a class="btn" href="' + url + '" download="' + name + '">Download image</a></div>' +
     '<p class="muted">Sized for an Instagram or Facebook story (1080 × 1920).</p>';
   const dlg = $('#dlg'); if (!dlg.open) dlg.showModal();
   $('#dlgClose').onclick = () => dlg.close();
+}
+
+// ---- Year recap image ----
+async function makeRecapCard(r){
+  const S = SHARE;
+  try { await Promise.all(['800 200px "Big Shoulders Display"', '700 40px "Big Shoulders Display"', '500 26px "DM Mono"', '600 30px "Albert Sans"'].map(f => document.fonts.load(f))); } catch(e){}
+  const c = document.createElement('canvas'); c.width = S.w; c.height = S.h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = S.cover; ctx.fillRect(0, 0, S.w, S.h);
+  ctx.fillStyle = S.foil; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '700 44px "Big Shoulders Display", sans-serif';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
+  ctx.fillText('MY YEAR IN QUEENSLAND PARKS', S.w / 2, 150);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  ctx.font = '800 220px "Big Shoulders Display", sans-serif';
+  ctx.fillText(String(r.year), S.w / 2, 370);
+  ctx.fillStyle = S.page; roundRect(ctx, 70, 430, 940, 1290, 24); ctx.fill();
+  // three big numbers
+  [[r.list.length, r.list.length === 1 ? 'PARK' : 'PARKS'], [r.regions, r.regions === 1 ? 'REGION' : 'REGIONS'], [r.secrets.length, 'SECRET STAMPS']].forEach(([n, label], i) => {
+    const x = 110 + i * 290 + 135;
+    ctx.fillStyle = S.fg; ctx.textAlign = 'center'; ctx.font = '800 150px "Big Shoulders Display", sans-serif'; ctx.fillText(String(n), x, 630);
+    ctx.fillStyle = S.muted; ctx.font = '500 24px "DM Mono", monospace'; ctx.fillText(label, x, 680);
+  });
+  // stamps per month
+  ctx.textAlign = 'left'; ctx.fillStyle = S.muted; ctx.font = '500 24px "DM Mono", monospace'; ctx.fillText('STAMPS BY MONTH', 110, 770);
+  const max = Math.max(1, ...r.months), bw = 50, gap = 21.6, base = 1000;
+  r.months.forEach((n, m) => {
+    const x = 110 + m * (bw + gap), h = n ? Math.max(10, n / max * 180) : 4;
+    ctx.fillStyle = n ? SHARE.cover : S.line; ctx.fillRect(x, base - h, bw, h);
+    ctx.fillStyle = S.muted; ctx.textAlign = 'center'; ctx.font = '500 22px "DM Mono", monospace';
+    ctx.fillText('JFMAMJJASOND'[m], x + bw / 2, base + 34);
+    if (n){ ctx.fillStyle = S.fg; ctx.font = '600 26px "Albert Sans", sans-serif'; ctx.fillText(String(n), x + bw / 2, base - h - 12); }
+  });
+  ctx.textAlign = 'left'; ctx.fillStyle = S.muted; ctx.font = '500 24px "DM Mono", monospace'; ctx.fillText('PARKS STAMPED', 110, 1110);
+  if (r.list.length <= 6){
+    // a few parks: show their stamps, three to a row
+    r.list.forEach((p, i) => {
+      const cx = 110 + 145 + (i % 3) * 290, cy = 1260 + Math.floor(i / 3) * 260;
+      drawStamp(ctx, cx, cy, 100, p, visits[p.id], SHARE_INK[regionById[p.region].ink - 1]);
+      ctx.fillStyle = S.fg; ctx.textAlign = 'center'; ctx.font = '600 28px "Albert Sans", sans-serif';
+      ctx.fillText(wrapLines(ctx, p.name, 270, 1)[0], cx, cy + 145);
+    });
+  } else {
+  // many parks: names in two columns, coloured by region ink
+  const shown = r.list.slice(0, 18);
+  shown.forEach((p, i) => {
+    const col = i < 9 ? 0 : 1, row = i % 9, x = 110 + col * 440, y = 1165 + row * 56;
+    ctx.fillStyle = SHARE_INK[regionById[p.region].ink - 1];
+    ctx.beginPath(); ctx.arc(x + 10, y - 10, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = S.fg; ctx.font = '600 30px "Albert Sans", sans-serif';
+    ctx.fillText(wrapLines(ctx, p.name, 390, 1)[0], x + 34, y);
+  });
+  if (r.list.length > shown.length){ ctx.fillStyle = S.muted; ctx.font = '600 28px "Albert Sans", sans-serif'; ctx.fillText('and ' + (r.list.length - shown.length) + ' more', 110, 1690); }
+  }
+  ctx.fillStyle = S.foil; ctx.font = '500 28px "DM Mono", monospace';
+  if (accounts.current){ ctx.textAlign = 'left'; ctx.fillText('@' + accounts.current, 80, 1810); }
+  ctx.textAlign = accounts.current ? 'right' : 'center';
+  ctx.fillText((location.host + location.pathname.replace(/app\/.*$/, '')).replace(/\/$/, '') || 'QLD Parks Passport', accounts.current ? 1000 : S.w / 2, 1810);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('export failed')), 'image/png'));
+}
+async function shareRecap(year){
+  const r = yearRecap(year);
+  if (!r.list.length) return;
+  toast('Making your image…');
+  let blob;
+  try { blob = await makeRecapCard(r); }
+  catch(e){ return toast('The image could not be made. Try again.'); }
+  deliver(blob, 'parks-passport-' + year + '.png', 'My ' + year + ' in Queensland parks', 'My ' + year + ' in parks');
 }

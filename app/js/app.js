@@ -488,6 +488,50 @@ function rowsHTML(rows){
   }).join('');
 }
 
+// ---- My year: a recap of the stamps collected in one calendar year ----
+let recapYear = null;
+function visitYears(){ return [...new Set(Object.values(visits).map(v => parts(v.date).y))].sort((a, b) => b - a); }
+function yearRecap(year){
+  const list = PARKS.filter(p => visits[p.id] && parts(visits[p.id].date).y === year)
+    .sort((a, b) => visits[a.id].date < visits[b.id].date ? -1 : 1);
+  const months = Array(12).fill(0), byRegion = {};
+  list.forEach(p => { months[parts(visits[p.id].date).m - 1]++; byRegion[p.region] = (byRegion[p.region] || 0) + 1; });
+  const top = Object.entries(byRegion).sort((a, b) => b[1] - a[1])[0];
+  return {year, list, months, regions:Object.keys(byRegion).length, top:top ? {region:regionById[top[0]], n:top[1]} : null,
+    secrets:list.filter(parkSecretEarned).map(p => p.secret.n)};
+}
+function monthBars(months){
+  const max = Math.max(1, ...months);
+  return '<svg class="bars" viewBox="0 0 360 150" role="img" aria-label="Stamps per month: ' + months.map((n, m) => MON[m] + ' ' + n).join(', ') + '">' +
+    months.map((n, m) => {
+      const h = n ? Math.max(6, n / max * 96) : 2, x = m * 30 + 4;
+      return '<rect x="' + x + '" y="' + (120 - h) + '" width="22" height="' + h + '" rx="2" class="' + (n ? 'bar' : 'bar0') + '"/>' +
+        (n ? '<text x="' + (x + 11) + '" y="' + (114 - h) + '" class="bn">' + n + '</text>' : '') +
+        '<text x="' + (x + 11) + '" y="140" class="bm">' + MON[m][0] + '</text>';
+    }).join('') + '</svg>';
+}
+function renderYear(){
+  const years = visitYears();
+  if (!years.length) return '<div class="pages"><div class="none">No stamps yet. Your year in parks fills in as you check in.</div></div>';
+  if (!years.includes(recapYear)) recapYear = years[0];
+  const r = yearRecap(recapYear), first = r.list[0], last = r.list[r.list.length - 1];
+  const tile = (n, label) => '<div class="tile"><b>' + n + '</b><span>' + label + '</span></div>';
+  return '<div class="pages"><div class="feed-head"><div><h2 class="feed-title">My ' + recapYear + ' in parks</h2>' +
+    '<span class="muted">Every stamp you collected this year, at a glance.</span></div>' +
+    '<div class="chips">' + years.map(y => '<button class="chip" data-year="' + y + '" aria-pressed="' + (y === recapYear) + '">' + y + '</button>').join('') + '</div></div>' +
+    '<div class="tiles">' + tile(r.list.length, r.list.length === 1 ? 'park stamped' : 'parks stamped') + tile(r.regions + ' / ' + REGIONS.length, 'regions visited') +
+      tile(r.secrets.length, r.secrets.length === 1 ? 'secret stamp' : 'secret stamps') + '</div>' +
+    '<section class="page"><div class="page-head"><h2>Stamps by month</h2></div>' + monthBars(r.months) + '</section>' +
+    '<section class="page"><div class="page-head"><h2>Highlights</h2></div><ul class="facts">' +
+      '<li><span class="lab">First stamp</span><span><button type="button" class="ulink" data-park="' + first.id + '">' + esc(first.name) + '</button> on ' + niceDate(visits[first.id].date) + '</span></li>' +
+      (last !== first ? '<li><span class="lab">Latest stamp</span><span><button type="button" class="ulink" data-park="' + last.id + '">' + esc(last.name) + '</button> on ' + niceDate(visits[last.id].date) + '</span></li>' : '') +
+      '<li><span class="lab">Most stamps in</span>' + esc(r.top.region.name) + ' (' + r.top.n + ')</li>' +
+      (r.secrets.length ? '<li><span class="lab">Secret stamps</span>' + r.secrets.map(esc).join(', ') + '</li>' : '') +
+    '</ul></section>' +
+    '<section class="page"><div class="page-head"><h2>Parks stamped</h2><span class="count">' + r.list.length + '</span></div><div class="slots">' + r.list.map(slotHTML).join('') + '</div></section>' +
+    '<div class="actions"><button class="btn" data-shareyear="' + recapYear + '">Share my year</button></div></div>';
+}
+
 // ---- Map tab: every park as a pin, filled when stamped ----
 // Uses Leaflet with OpenStreetMap tiles, so it needs an internet connection.
 let mapFilter = 'all', leafMap = null;
@@ -541,7 +585,7 @@ function drawMap(){
 function render(){
   renderStats();
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === tab));
-  $('#view').innerHTML = tab === 'passport' ? renderPassport() : tab === 'community' ? renderFeed() : tab === 'map' ? renderMap() : renderParks();
+  $('#view').innerHTML = tab === 'passport' ? renderPassport() : tab === 'community' ? renderFeed() : tab === 'map' ? renderMap() : tab === 'year' ? renderYear() : renderParks();
   if (tab === 'map') drawMap();
   renderAcct();
   $('#foot').textContent = 'Inspired by the stamp booklet idea of the Thai national park passport. Starter set of ' + PARKS.length + ' parks. Queensland has more than 300 national parks, so this list will grow. Park photos load from Wikipedia when the app runs on your own computer with internet. Otherwise a drawn placeholder is shown. Nearby events are sample listings, not real bookings. ' + (CLOUD ? 'Signed-in stamps, photos and posts are saved to the cloud.' : 'Demo mode: accounts, stamps, photos and posts are saved in this browser only. Connect Supabase in js/config.js to turn on real accounts.') + ' A later version will also confirm the visit with GPS.';
@@ -666,6 +710,10 @@ $('#view').addEventListener('click', e => {
   if (e.target.id === 'feedAll'){ feedUser = null; return render(); }
   if (e.target.id === 'prevPg') return turn(-1);
   if (e.target.id === 'nextPg' || e.target.id === 'openBook') return turn(1);
+  const yr = e.target.closest('[data-year]');
+  if (yr){ recapYear = +yr.dataset.year; return render(); }
+  const sy = e.target.closest('[data-shareyear]');
+  if (sy) return shareRecap(+sy.dataset.shareyear);
   const mf = e.target.closest('[data-mapf]');
   if (mf){ mapFilter = mf.dataset.mapf; return render(); }
   const chip = e.target.closest('.chip');

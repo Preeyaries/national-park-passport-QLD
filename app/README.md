@@ -75,6 +75,10 @@ The app is a Progressive Web App (PWA).
 
 Files: `manifest.webmanifest` (name, colours, icons), `sw.js` (offline caching), `icons/`. When you add a new app file, add it to `SHELL_FILES` in `sw.js` and bump `VERSION`.
 
+## My year
+
+The **My year** tab sums up one calendar year: parks stamped, regions visited, secret stamps, a stamps-by-month chart, first and latest stamp, and the region with the most stamps. Switch years with the year buttons. **Share my year** makes a story-size image, showing the stamps themselves when there are six parks or fewer, or a list of park names when there are more.
+
 ## Share image
 
 On a stamped park's visit record, **Share image** makes a 1080 × 1920 picture (story size) with the photo, the stamp, the park name, the date, who you went with and your memories. On a phone it opens the share sheet. On a computer it shows a preview with a download button. The drawing code is in `js/share.js`.
